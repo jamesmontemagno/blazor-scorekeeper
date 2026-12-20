@@ -1,0 +1,139 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_production:
+        description: Request production deployment of the tested main commit
+        type: boolean
+        required: true
+        default: false
+      staged_commit:
+        description: Full commit SHA smoke-tested on isolated staging (required for production)
+        type: string
+        required: false
+      custom_domain:
+        description: Use a custom domain at the site root instead of the repository subpath
+        type: boolean
+        required: true
+        default: false
+      site_origin:
+        description: HTTPS origin for staging or a verified custom domain (no path)
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BASE_PATH: ${{ github.event_name == 'workflow_dispatch' && inputs.custom_domain && '/' || format('/{0}/', github.event.repository.name) }}
+      SITE_ORIGIN: ${{ github.event_name == 'workflow_dispatch' && inputs.site_origin != '' && inputs.site_origin || format('https://{0}.github.io', github.repository_owner) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require staging validation for production
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && inputs.staged_commit != github.sha
+        run: |
+          echo "Enter the full SHA of the staging candidate. If main has advanced, stage and validate the new commit first." >&2
+          exit 1
+
+      - name: Check the production origin matches the selected site type
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && (inputs.custom_domain != (inputs.site_origin != ''))
+        run: |
+          echo "Set site_origin only for a verified custom domain; leave it empty for the default Pages URL." >&2
+          exit 1
+
+      - name: Require production deployment from main
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && github.ref != 'refs/heads/main'
+        run: |
+          echo "Production deployments must use the latest validated main revision." >&2
+          exit 1
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore Blazor app
+        run: dotnet restore MyScoreBoard/MyScoreBoard.csproj
+
+      - name: Publish Blazor app
+        run: dotnet publish MyScoreBoard/MyScoreBoard.csproj --configuration Release --no-restore --output "$RUNNER_TEMP/publish"
+
+      - name: Validate custom-domain and project-site output
+        run: |
+          cp -a "$RUNNER_TEMP/publish/wwwroot" "$RUNNER_TEMP/pages-custom-domain"
+          cp -a "$RUNNER_TEMP/publish/wwwroot" "$RUNNER_TEMP/pages-project-site"
+          python tools/prepare-pages.py "$RUNNER_TEMP/pages-custom-domain" / https://example.test
+          python tools/prepare-pages.py "$RUNNER_TEMP/pages-project-site" "/${GITHUB_REPOSITORY#*/}/" "https://${GITHUB_REPOSITORY_OWNER}.github.io"
+
+      - name: Prepare production site
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production
+        run: python tools/prepare-pages.py "$RUNNER_TEMP/publish/wwwroot" "$BASE_PATH" "$SITE_ORIGIN"
+
+      - name: Upload Pages artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/publish/wwwroot
+
+      - name: Prepare candidate for isolated staging
+        if: github.event_name != 'workflow_dispatch' || !inputs.deploy_production
+        run: |
+          python tools/prepare-pages.py "$RUNNER_TEMP/publish/wwwroot" "$BASE_PATH" "$SITE_ORIGIN" --noindex
+          echo "Staging candidate: \`$GITHUB_SHA\` at base path \`$BASE_PATH\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build artifact
+        if: github.event_name != 'workflow_dispatch' || !inputs.deploy_production
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-candidate
+          path: ${{ runner.temp }}/publish/wwwroot
+          include-hidden-files: true
+
+  approve-production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production && inputs.staged_commit == github.sha
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - run: echo "Production deployment approved."
+
+  deploy-production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production && inputs.staged_commit == github.sha && needs['approve-production'].result == 'success'
+    needs: [build, approve-production]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Verify main has not advanced during approval or a rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "This candidate is no longer the main tip. Validate the new candidate before deploying." >&2
+            exit 1
+          fi
+
+      - name: Deploy production site
+        id: deployment
+        uses: actions/deploy-pages@v4

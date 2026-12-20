@@ -21,7 +21,7 @@
     <meta name="twitter:image" content="https://brave-forest-0ec434110.azurestaticapps.net/icon-512.png" />
     <base href="/" />
     <!-- PWA manifest and theme -->
-    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -32,11 +32,11 @@
     <link rel="stylesheet" href="css/app.css" />
     <!-- shared styles from MyScoreBoardShared -->
     <link rel="stylesheet" href="_content/MyScoreBoardShared/css/app.css" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="mask-icon" href="/icon.svg" color="#000000" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+    <link rel="mask-icon" href="icon.svg" color="#000000" />
     
     <link href="MyScoreBoard.styles.css" rel="stylesheet" />
 </head>
@@ -66,10 +66,9 @@
         // Register service worker for PWA
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('service-worker.js');
+                navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });
             });
         }
-        // Start Blazor after SW registration to ensure offline assets are cached on first run
         window.Blazor.start();
     </script>
 </body>

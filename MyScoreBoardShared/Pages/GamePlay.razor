@@ -7,6 +7,12 @@
 
 <PageTitle>Play</PageTitle>
 
+@if (loading)
+{
+    <p>Loading game...</p>
+    return;
+}
+
 @if (showPauseModal)
 {
     <div class="modal fade show d-block" role="dialog" aria-modal="true" aria-labelledby="pauseModalTitle" tabindex="-1" style="background: rgba(0,0,0,0.5);">
@@ -164,7 +170,7 @@
                         <div class="display-6 fw-bold">@total</div>
                         <div class="small text-muted">
                             Round @Game.Current.CurrentRound: 
-                            @if (currentRoundScore != 0)
+                            @if (hasScoreThisRound)
                             {
                                 <span class="fw-semibold score-entered">@(currentRoundScore > 0 ? "+" : "")@currentRoundScore</span>
                             }
@@ -173,7 +179,7 @@
                                 <span class="score-pending">not scored</span>
                             }
                         </div>
-                        @if (currentRoundScore == 0)
+                        @if (needsScore)
                         {
                             <div class="text-primary small mt-1 score-hint">Tap to add score</div>
                         }
@@ -270,6 +276,7 @@ else
 }
 
 @code {
+    private bool loading;
     private bool showDialog;
     private bool showWinnerModal;
     private bool showFinishGameModal;
@@ -279,13 +286,15 @@ else
     private string? winnerBanner;
     private string sortBy = "entered"; // Default to entered order
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        // if no game, navigate to setup
-        if (string.IsNullOrWhiteSpace(Game.Current.GameName))
+        if (string.IsNullOrWhiteSpace(Game.Current.GameName) || Game.Current.EndedUtc is not null)
         {
-            // Try to load active game
-            _ = EnsureActiveAsync();
+            loading = true;
+            if (await Game.LoadActiveAsync())
+                loading = false;
+            else
+                Nav.NavigateTo("setup");
         }
     }
 
@@ -345,14 +354,13 @@ else
         scoreInput = score;
     }
 
-    private void SaveScore()
+    private async Task SaveScore()
     {
         if (selectedPlayer is null) return;
         Game.AddRound(selectedPlayer.Id, scoreInput);
         showDialog = false;
         selectedPlayer = null;
-        _ = Game.SaveActiveAsync();
-        StateHasChanged();
+        await Game.SaveActiveAsync();
     }
 
     private async Task NextRound()
@@ -440,7 +448,6 @@ else
             winnerBanner = "🎮 Game Complete!";
         }
         
-        await Game.ClearActiveAsync();
         showWinnerModal = true;
         StateHasChanged();
     }
@@ -448,23 +455,13 @@ else
     private void GoHome()
     {
         showWinnerModal = false;
-        Nav.NavigateTo("/");
+        Nav.NavigateTo("./");
     }
 
     private async Task Pause()
     {
         await Game.SaveActiveAsync();
-        Nav.NavigateTo("/");
-    }
-
-    private async Task EnsureActiveAsync()
-    {
-        var loaded = await Game.LoadActiveAsync();
-        if (!loaded)
-        {
-            Nav.NavigateTo("/setup");
-        }
-        StateHasChanged();
+        Nav.NavigateTo("./");
     }
 
     private List<MyScoreBoardShared.Models.Player> GetPendingPlayers()

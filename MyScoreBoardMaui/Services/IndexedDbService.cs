@@ -12,6 +12,8 @@ public class IndexedDbService : IIndexedDbService
 {
     private SQLiteAsyncConnection? _db;
     private readonly string _dbPath;
+    private readonly Lock _initLock = new();
+    private Task? _initialization;
 
     public IndexedDbService()
     {
@@ -21,10 +23,11 @@ public class IndexedDbService : IIndexedDbService
 
     public Task InitAsync()
     {
-        if (_db != null) return Task.CompletedTask;
-
-        _db = new SQLiteAsyncConnection(_dbPath);
-        return _db.CreateTableAsync<DatabaseEntity>();
+        lock (_initLock)
+        {
+            _db ??= new SQLiteAsyncConnection(_dbPath);
+            return _initialization ??= _db.CreateTableAsync<DatabaseEntity>();
+        }
     }
 
     public async Task<int> AddAsync<T>(string storeName, T value)
@@ -83,6 +86,24 @@ public class IndexedDbService : IIndexedDbService
         {
             await _db.DeleteAsync(entity);
         }
+    }
+
+    public async Task<bool> TryAddActiveAsync(GameSession game)
+    {
+        await InitAsync();
+        var added = false;
+        await _db!.RunInTransactionAsync(connection =>
+        {
+            var existing = connection.Table<DatabaseEntity>()
+                .Where(e => e.StoreName == "active" && e.Key == "current")
+                .FirstOrDefault();
+            if (existing != null) return;
+
+            var entity = new DatabaseEntity { StoreName = "active", Key = "current" };
+            entity.SetData(game);
+            added = connection.Insert(entity) == 1;
+        });
+        return added;
     }
 
     public async Task UpsertAsync<T>(string storeName, T value)
@@ -146,10 +167,11 @@ public class IndexedDbService : IIndexedDbService
 
     public ValueTask DisposeAsync()
     {
-        if (_db != null)
+        lock (_initLock)
         {
-            _db.GetConnection().Close();
+            _db?.GetConnection().Close();
             _db = null;
+            _initialization = null;
         }
         return ValueTask.CompletedTask;
     }

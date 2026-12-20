@@ -107,26 +107,23 @@
             StateHasChanged();
             
             // Then verify with IndexedDB in the background
-            _ = Task.Run(async () =>
+            var actualHasActive = await Game.HasActiveGameAsync();
+            if (actualHasActive != hasActive)
             {
-                var actualHasActive = await Game.HasActiveGameAsync();
-                if (actualHasActive != hasActive)
-                {
-                    hasActive = actualHasActive;
-                    await InvokeAsync(StateHasChanged);
-                }
-            });
+                hasActive = actualHasActive;
+                StateHasChanged();
+            }
         }
     }
 
-    private void NewGame() => Nav.NavigateTo("/setup");
+    private void NewGame() => Nav.NavigateTo("setup");
     
     private async Task Resume() 
     {
         var loaded = await Game.LoadActiveAsync();
         if (loaded)
         {
-            Nav.NavigateTo("/play");
+            Nav.NavigateTo("play");
         }
         else
         {
@@ -135,5 +132,5 @@
         }
     }
     
-    private void ViewHistory() => Nav.NavigateTo("/history");
+    private void ViewHistory() => Nav.NavigateTo("history");
 }

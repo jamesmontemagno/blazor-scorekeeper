@@ -20,12 +20,9 @@ export function initDb() {
         store.createIndex('SessionId', 'SessionId', { unique: true });
         store.createIndex('StartedUtc', 'StartedUtc', { unique: false });
       }
-      // Always (re)create ACTIVE store with out-of-line keys to avoid keyPath mismatch
-      if (db.objectStoreNames.contains(STORE_ACTIVE)) {
-        db.deleteObjectStore(STORE_ACTIVE);
+      if (!db.objectStoreNames.contains(STORE_ACTIVE)) {
+        db.createObjectStore(STORE_ACTIVE);
       }
-      // Simple store without keyPath (no autoIncrement): we will supply a fixed key 'current'
-      db.createObjectStore(STORE_ACTIVE);
 
       if (!db.objectStoreNames.contains(STORE_FAVORITE_GAMES)) {
         db.createObjectStore(STORE_FAVORITE_GAMES, { autoIncrement: true });
@@ -116,6 +113,30 @@ export function deleteItem(storeName, key) {
       delReq.onerror = () => reject(delReq.error);
     };
     request.onerror = () => reject(request.error);
+  });
+}
+
+export function tryAddActive(game) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      try {
+        const tx = db.transaction(STORE_ACTIVE, 'readwrite');
+        tx.oncomplete = () => resolve(true);
+        tx.onabort = () => {
+          if (tx.error?.name === 'ConstraintError') resolve(false);
+          else reject(tx.error);
+        };
+        // add, not put: another tab may already have claimed this key.
+        tx.objectStore(STORE_ACTIVE).add(game, 'current');
+      } catch (error) {
+        reject(error);
+      } finally {
+        db.close();
+      }
+    };
   });
 }
 

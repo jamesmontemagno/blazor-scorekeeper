@@ -102,6 +102,29 @@ public class GameService : IGameService
         return all.OrderByDescending(g => g.StartedUtc).ToList();
     }
 
+    public async Task StartRematchAsync(GameStoreEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        if (game.EndedUtc is null)
+        {
+            throw new InvalidOperationException("Only completed games can be rematched.");
+        }
+
+        var rematch = new GameSession
+        {
+            GameName = game.GameName,
+            Players = game.Players.Select(player => new Player(Guid.NewGuid().ToString(), player.Name)).ToList()
+        };
+        await _db.InitAsync();
+        if (!await _db.TryAddActiveAsync(rematch))
+        {
+            throw new InvalidOperationException("Resume and finish your active game before starting a rematch.");
+        }
+
+        Current = rematch;
+        await _localStorage.SetHasActiveGameAsync(true);
+    }
+
     public async Task DeleteGameAsync(int key)
     {
         await _db.InitAsync();
@@ -139,22 +162,13 @@ public class GameService : IGameService
 
     public async Task<bool> HasActiveGameAsync()
     {
-        // First check localStorage for quick response
-        var hasActiveInStorage = await _localStorage.GetHasActiveGameAsync();
-        if (!hasActiveInStorage)
-        {
-            return false;
-        }
-        
-        // Double-check with IndexedDB if localStorage says we have an active game
+        // The quick flag can be missing after a restore or an interrupted save.
         await _db.InitAsync();
         var active = await _db.GetFirstAsync<GameSession>("active");
         var hasActive = active is not null && !string.IsNullOrWhiteSpace(active.GameName);
-        
-        // Update localStorage if it's out of sync
-        if (!hasActive)
+        if (hasActive != await _localStorage.GetHasActiveGameAsync())
         {
-            await _localStorage.SetHasActiveGameAsync(false);
+            await _localStorage.SetHasActiveGameAsync(hasActive);
         }
         
         return hasActive;
