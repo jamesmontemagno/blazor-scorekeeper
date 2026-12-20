@@ -51,8 +51,7 @@
     <PackageReference Include="Microsoft.Maui.Controls" Version="11.0.20" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="11.0.20" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.1" />
-    <PackageReference Include="sqlite-net-pcl" Version="1.10.196-beta" />
-    <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />
+    <PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../MyScoreBoardShared/MyScoreBoardShared.csproj" />

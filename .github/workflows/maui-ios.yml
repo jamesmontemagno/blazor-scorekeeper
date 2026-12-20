@@ -36,7 +36,7 @@ concurrency:
 jobs:
   build-ios:
     name: iOS Build
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -46,7 +46,6 @@ jobs:
       BUNDLE_ID: com.refractored.scoreboard
       CONFIGURATION: Release
       RUNTIME_ID: ios-arm64
-      CODESIGN_KEY: ${{ secrets.APPSTORE_CODESIGN_KEY }} # e.g. Apple Distribution: Your Company, Inc. (TEAMID)
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,9 +55,10 @@ jobs:
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '26.3'
+          xcode-version: '27.2'
           
       - name: Import Signing Certificate
+        if: github.event_name == 'workflow_dispatch'
         uses: apple-actions/import-codesign-certs@v4
         with:
           create-keychain: true
@@ -67,6 +67,7 @@ jobs:
           p12-password: ${{ secrets.APPSTORE_CERTIFICATE_P12_PASSWORD }}
 
       - name: Download Provisioning Profiles
+        if: github.event_name == 'workflow_dispatch'
         uses: apple-actions/download-provisioning-profiles@v4
         with:
           bundle-id: ${{ env.BUNDLE_ID }}
@@ -80,8 +81,8 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      - name: Restore Workloads
-        run: dotnet workload restore MyScoreBoard.sln
+      - name: Restore workloads matching Xcode 27.2
+        run: dotnet workload restore MyScoreBoard.sln --version 11.0.101.1
 
       - name: NuGet Restore
         run: dotnet restore MyScoreBoard.sln
@@ -89,8 +90,10 @@ jobs:
       - name: Compute Version Numbers
         if: ${{ github.event_name == 'workflow_dispatch' }}
         id: ver
+        env:
+          BASE: ${{ inputs.base_version }}
         run: |
-          BASE=${{ inputs.base_version }}
+          [[ "$BASE" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || exit 1
           RUN=${{ github.run_number }}
           DISPLAY_VERSION="$BASE"
           APP_VERSION=$((50 + RUN))
@@ -113,13 +116,15 @@ jobs:
       - name: Build iOS
         if: ${{ github.event_name != 'workflow_dispatch' }}
         run: >-
-          dotnet build ${{ env.PROJECT_PATH }} -c Debug -f ${{ env.DOTNET_VERSION }}-ios
+          dotnet build ${{ env.PROJECT_PATH }} -c Debug -f ${{ env.DOTNET_VERSION }}-ios -r iossimulator-arm64
 
       - name: Publish iOS
         if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          CODESIGN_KEY: ${{ secrets.APPSTORE_CODESIGN_KEY }}
         run: >-
           dotnet publish ${{ env.PROJECT_PATH }} -c ${{ env.CONFIGURATION }} -f ${{ env.DOTNET_VERSION }}-ios -p:ArchiveOnBuild=true -p:RuntimeIdentifier=${{ env.RUNTIME_ID }}
-          ${{ env.CODESIGN_KEY != '' && format('"/p:CodesignKey={0}"', env.CODESIGN_KEY) || '' }}
+          ${CODESIGN_KEY:+"/p:CodesignKey=$CODESIGN_KEY"}
 
       - name: Locate IPA
         if: ${{ github.event_name == 'workflow_dispatch' }}
