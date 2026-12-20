@@ -47,7 +47,7 @@ jobs:
       - name: Require staging validation for production
         if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && !inputs.staging_validated
         run: |
-          echo "Validate the current commit on the staging Pages URL before requesting production approval." >&2
+          echo "Validate the current commit on the isolated staging host before requesting production approval." >&2
           exit 1
 
       - name: Require a production origin for custom domains
