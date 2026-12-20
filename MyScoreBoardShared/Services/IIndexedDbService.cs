@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using MyScoreBoardShared.Models;
 
 namespace MyScoreBoardShared.Services;
 
@@ -8,6 +9,8 @@ public interface IIndexedDbService : IAsyncDisposable
     Task InitAsync();
 
     Task<int> AddAsync<T>(string storeName, T value);
+
+    Task<bool> TryAddActiveAsync(GameSession game);
 
     Task<List<T>> GetAllAsync<T>(string storeName);
 

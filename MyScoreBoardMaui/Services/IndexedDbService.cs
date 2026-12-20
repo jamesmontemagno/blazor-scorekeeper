@@ -85,6 +85,24 @@ public class IndexedDbService : IIndexedDbService
         }
     }
 
+    public async Task<bool> TryAddActiveAsync(GameSession game)
+    {
+        await InitAsync();
+        var added = false;
+        await _db!.RunInTransactionAsync(connection =>
+        {
+            var existing = connection.Table<DatabaseEntity>()
+                .Where(e => e.StoreName == "active" && e.Key == "current")
+                .FirstOrDefault();
+            if (existing != null) return;
+
+            var entity = new DatabaseEntity { StoreName = "active", Key = "current" };
+            entity.SetData(game);
+            added = connection.Insert(entity) == 1;
+        });
+        return added;
+    }
+
     public async Task UpsertAsync<T>(string storeName, T value)
     {
         await InitAsync();

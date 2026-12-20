@@ -107,15 +107,12 @@
             StateHasChanged();
             
             // Then verify with IndexedDB in the background
-            _ = Task.Run(async () =>
+            var actualHasActive = await Game.HasActiveGameAsync();
+            if (actualHasActive != hasActive)
             {
-                var actualHasActive = await Game.HasActiveGameAsync();
-                if (actualHasActive != hasActive)
-                {
-                    hasActive = actualHasActive;
-                    await InvokeAsync(StateHasChanged);
-                }
-            });
+                hasActive = actualHasActive;
+                StateHasChanged();
+            }
         }
     }
 

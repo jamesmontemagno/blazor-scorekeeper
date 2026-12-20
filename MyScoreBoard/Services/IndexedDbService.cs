@@ -1,5 +1,5 @@
-using System.Text.Json;
 using Microsoft.JSInterop;
+using MyScoreBoardShared.Models;
 
 namespace MyScoreBoard.Services;
 
@@ -23,6 +23,12 @@ public class IndexedDbService : MyScoreBoardShared.Services.IIndexedDbService
     {
         var module = await _moduleTask.Value;
         return await module.InvokeAsync<int>("addItem", storeName, value);
+    }
+
+    public async Task<bool> TryAddActiveAsync(GameSession game)
+    {
+        var module = await _moduleTask.Value;
+        return await module.InvokeAsync<bool>("tryAddActive", game);
     }
 
     public async Task<List<T>> GetAllAsync<T>(string storeName)
