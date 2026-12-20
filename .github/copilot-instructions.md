@@ -1,6 +1,6 @@
 # AI Agent Quickstart for MyScoreBoard
 
-This repo hosts a .NET 9 Blazor WebAssembly app for a board‑game scorekeeper. Agents should prioritize end‑to‑end edits, verify with a local build, and keep UI consistent with the existing glass/white theme.
+This repo hosts a .NET 11 Blazor WebAssembly app for a board‑game scorekeeper and a .NET MAUI 11 host. Agents should prioritize end‑to‑end edits, verify with a local build, and keep UI consistent with the existing glass/white theme.
 
 ## Architecture and data flow
 - UI: Razor pages/components in `MyScoreBoard/Pages`, layout in `MyScoreBoard/Layout`, small UI components in `MyScoreBoard/Components`.
@@ -14,7 +14,7 @@ This repo hosts a .NET 9 Blazor WebAssembly app for a board‑game scorekeeper. 
 ```instructions
 # AI Agent Quickstart for MyScoreBoard (Blazor + MAUI)
 
-This monorepo contains a Blazor WebAssembly web app (`MyScoreBoard`), a MAUI host (`MyScoreBoardMaui`) and a shared library (`MyScoreBoardShared`) with models and service interfaces. Agents should prefer end-to-end edits, use DI interfaces from `MyScoreBoardShared`, and verify via local builds (web and MAUI Android for CI-free verification).
+This monorepo contains a Blazor WebAssembly .NET 11 web app (`MyScoreBoard`), a MAUI 11 host (`MyScoreBoardMaui`) and a shared .NET 11 Razor library (`MyScoreBoardShared`) with models and service interfaces. Agents should prefer end-to-end edits, use DI interfaces from `MyScoreBoardShared`, and verify via local builds (web and MAUI Android for CI-free verification).
 
 Architecture & big picture
 - Projects: `MyScoreBoard` (Blazor), `MyScoreBoardMaui` (MAUI), `MyScoreBoardShared` (models + interfaces).
@@ -42,7 +42,7 @@ CSS architecture & styling (important)
 
 Build / dev workflow (practical)
 - Web: cd `MyScoreBoard` → `dotnet build` / `dotnet run` (serves the Blazor app).
-- MAUI: prefer Android target for local CI-free checks: `dotnet build MyScoreBoardMaui/MyScoreBoardMaui.csproj -f net9.0-android`.
+- MAUI: prefer Android target for local CI-free checks: `dotnet build MyScoreBoardMaui/MyScoreBoardMaui.csproj -f net11.0-android`.
 - Full solution: `dotnet build MyScoreBoard.sln` (note: iOS/MacCatalyst builds may fail locally if Xcode version mismatch; see note below).
 
 Key files to inspect for edits
