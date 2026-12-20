@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import argparse
+import base64
+import hashlib
 from html.parser import HTMLParser
 import json
 import re
@@ -7,6 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 OLD_HOST = "https://brave-forest-0ec434110.azurestaticapps.net"
+REWRITTEN_ASSETS = {"index.html", "manifest.webmanifest", "robots.txt", "sitemap.xml"}
 
 
 class AssetReferences(HTMLParser):
@@ -19,9 +22,46 @@ class AssetReferences(HTMLParser):
             self.urls.extend(value for name, value in attrs if name in {"href", "src"} and value)
 
 
+def update_service_worker(site: Path, base_path: str) -> None:
+    # Blazor generated integrity hashes before Pages rewrote the app shell.
+    assets_path = site / "service-worker-assets.js"
+    prefix = "self.assetsManifest = "
+    contents = assets_path.read_text(encoding="utf-8").strip()
+    manifest = json.loads(contents.removeprefix(prefix).removesuffix(";"))
+    assets = manifest["assets"]
+    if not REWRITTEN_ASSETS.issubset(asset["url"] for asset in assets):
+        raise ValueError("Published service worker manifest is missing site metadata.")
+    for asset in assets:
+        path = (site / unquote(asset["url"])).resolve()
+        if not path.is_relative_to(site.resolve()):
+            raise ValueError("Service worker asset must be inside the published site.")
+        digest = hashlib.sha256(path.read_bytes()).digest()
+        integrity = "sha256-" + base64.b64encode(digest).decode("ascii")
+        if asset["url"] in REWRITTEN_ASSETS:
+            asset["hash"] = integrity
+        elif asset["hash"] != integrity:
+            raise ValueError(f"Published asset failed integrity check: {asset['url']}")
+
+    version = hashlib.sha256(json.dumps(assets).encode("utf-8")).hexdigest()[:16]
+    manifest["version"] = version
+    assets_path.write_text(prefix + json.dumps(manifest, indent=2) + ";\n", encoding="utf-8")
+
+    worker_path = site / "service-worker.js"
+    worker = worker_path.read_text(encoding="utf-8")
+    worker, count = re.subn(r'const base = "[^"]*";', f'const base = "{base_path}";', worker)
+    if count != 1:
+        raise ValueError("Expected exactly one base setting in published service-worker.js.")
+    worker = re.sub(r"/\* Manifest version: .*? \*/", f"/* Manifest version: {version} */", worker)
+    worker_path.write_text(worker, encoding="utf-8")
+
+    for name in REWRITTEN_ASSETS | {worker_path.name, assets_path.name}:
+        for suffix in (".br", ".gz"):
+            (site / f"{name}{suffix}").unlink(missing_ok=True)
+
+
 def prepare(site: Path, base_path: str, site_origin: str, noindex: bool) -> None:
-    if not re.fullmatch(r"/(?:[A-Za-z0-9._~-]+/)*", base_path) or ".." in base_path.split("/"):
-        raise ValueError("Base path must be / or a slash-delimited path without '..'.")
+    if not re.fullmatch(r"/(?:[A-Za-z0-9._~-]+/)*", base_path) or {".", ".."}.intersection(base_path.split("/")):
+        raise ValueError("Base path must be / or a slash-delimited path without '.' or '..' segments.")
     parsed_origin = urlsplit(site_origin)
     if (
         parsed_origin.scheme != "https"
@@ -36,6 +76,7 @@ def prepare(site: Path, base_path: str, site_origin: str, noindex: bool) -> None
         or parsed_origin.fragment
         or parsed_origin.username
         or parsed_origin.password
+        or site_origin not in {f"https://{parsed_origin.netloc}", f"https://{parsed_origin.netloc}/"}
     ):
         raise ValueError("Site origin must be an HTTPS origin without a path.")
     if not site.is_dir():
@@ -46,8 +87,6 @@ def prepare(site: Path, base_path: str, site_origin: str, noindex: bool) -> None
         path = site / relative_path
         contents = path.read_text(encoding="utf-8")
         path.write_text(contents.replace(OLD_HOST, public_root), encoding="utf-8")
-        for suffix in (".br", ".gz"):
-            (path.parent / f"{path.name}{suffix}").unlink(missing_ok=True)
 
     index_path = site / "index.html"
     index = index_path.read_text(encoding="utf-8")
@@ -73,22 +112,12 @@ def prepare(site: Path, base_path: str, site_origin: str, noindex: bool) -> None
     for icon in manifest["icons"]:
         icon["src"] = icon["src"].lstrip("/")
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    (site / "manifest.webmanifest.br").unlink(missing_ok=True)
-    (site / "manifest.webmanifest.gz").unlink(missing_ok=True)
-
-    worker_path = site / "service-worker.js"
-    worker = worker_path.read_text(encoding="utf-8")
-    worker, count = re.subn(r'const base = "[^"]*";', f'const base = "{base_path}";', worker)
-    if count != 1:
-        raise ValueError("Expected exactly one base setting in published service-worker.js.")
-    worker_path.write_text(worker, encoding="utf-8")
-    (site / "service-worker.js.br").unlink(missing_ok=True)
-    (site / "service-worker.js.gz").unlink(missing_ok=True)
 
     (site / "404.html").write_text(index, encoding="utf-8")
     (site / ".nojekyll").touch()
     if noindex:
         (site / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
+    update_service_worker(site, base_path)
     verify(site, base_path, noindex)
 
 

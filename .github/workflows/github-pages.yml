@@ -8,22 +8,21 @@ on:
   workflow_dispatch:
     inputs:
       deploy_production:
-        description: Deploy the staged build to production
+        description: Request production deployment of the tested main commit
         type: boolean
         required: true
         default: false
-      staging_validated:
-        description: Confirm the matching staging build was smoke-tested
-        type: boolean
-        required: true
-        default: false
+      staged_commit:
+        description: Full commit SHA smoke-tested on isolated staging (required for production)
+        type: string
+        required: false
       custom_domain:
         description: Use a custom domain at the site root instead of the repository subpath
         type: boolean
         required: true
         default: false
       site_origin:
-        description: HTTPS origin for production (for example https://scores.example.com)
+        description: HTTPS origin for staging or a verified custom domain (no path)
         type: string
         required: false
         default: ""
@@ -45,15 +44,15 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Require staging validation for production
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && !inputs.staging_validated
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && inputs.staged_commit != github.sha
         run: |
-          echo "Validate the current commit on the isolated staging host before requesting production approval." >&2
+          echo "Enter the full SHA of the staging candidate. If main has advanced, stage and validate the new commit first." >&2
           exit 1
 
-      - name: Require a production origin for custom domains
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && inputs.custom_domain && inputs.site_origin == ''
+      - name: Check the production origin matches the selected site type
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && (inputs.custom_domain != (inputs.site_origin != ''))
         run: |
-          echo "Set site_origin to the verified HTTPS custom domain." >&2
+          echo "Set site_origin only for a verified custom domain; leave it empty for the default Pages URL." >&2
           exit 1
 
       - name: Require production deployment from main
@@ -79,17 +78,22 @@ jobs:
           cp -a "$RUNNER_TEMP/publish/wwwroot" "$RUNNER_TEMP/pages-project-site"
           python tools/prepare-pages.py "$RUNNER_TEMP/pages-custom-domain" / https://example.test
           python tools/prepare-pages.py "$RUNNER_TEMP/pages-project-site" "/${GITHUB_REPOSITORY#*/}/" "https://${GITHUB_REPOSITORY_OWNER}.github.io"
-          python tools/prepare-pages.py "$RUNNER_TEMP/publish/wwwroot" "$BASE_PATH" "$SITE_ORIGIN"
+
+      - name: Prepare production site
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production
+        run: python tools/prepare-pages.py "$RUNNER_TEMP/publish/wwwroot" "$BASE_PATH" "$SITE_ORIGIN"
 
       - name: Upload Pages artifact
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && inputs.staging_validated
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production
         uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/publish/wwwroot
 
-      - name: Upload candidate artifact for isolated staging
+      - name: Prepare candidate for isolated staging
         if: github.event_name != 'workflow_dispatch' || !inputs.deploy_production
-        run: python tools/prepare-pages.py "$RUNNER_TEMP/publish/wwwroot" "$BASE_PATH" "$SITE_ORIGIN" --noindex
+        run: |
+          python tools/prepare-pages.py "$RUNNER_TEMP/publish/wwwroot" "$BASE_PATH" "$SITE_ORIGIN" --noindex
+          echo "Staging candidate: \`$GITHUB_SHA\` at base path \`$BASE_PATH\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build artifact
         if: github.event_name != 'workflow_dispatch' || !inputs.deploy_production
@@ -97,9 +101,10 @@ jobs:
         with:
           name: pages-candidate
           path: ${{ runner.temp }}/publish/wwwroot
+          include-hidden-files: true
 
   approve-production:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production && inputs.staging_validated
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production && inputs.staged_commit == github.sha
     needs: [build]
     runs-on: ubuntu-latest
     environment:
@@ -108,7 +113,7 @@ jobs:
       - run: echo "Production deployment approved."
 
   deploy-production:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production && inputs.staging_validated && needs['approve-production'].result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production && inputs.staged_commit == github.sha && needs['approve-production'].result == 'success'
     needs: [build, approve-production]
     runs-on: ubuntu-latest
     permissions:

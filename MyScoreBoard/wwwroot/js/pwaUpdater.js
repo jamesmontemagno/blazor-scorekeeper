@@ -9,14 +9,9 @@ export function initialize(dotNetRef) {
 
     // Check if service worker is supported
     if ('serviceWorker' in navigator) {
-        // Try to get the service worker registration
-        navigator.serviceWorker.getRegistration()
+        // Registration may not have started yet on the first visit.
+        navigator.serviceWorker.ready
             .then(reg => {
-                if (!reg) {
-                    console.info('No service worker registration found.');
-                    return;
-                }
-
                 registration = reg;
                 
                 // If there's already a waiting worker, notify the component
@@ -25,7 +20,7 @@ export function initialize(dotNetRef) {
                     dotNetHelper.invokeMethodAsync('OnUpdateAvailable');
                 }
 
-                // Add listeners for future updates
+                trackInstalling(registration.installing);
                 registration.addEventListener('updatefound', () => {
                     trackInstalling(registration.installing);
                 });
