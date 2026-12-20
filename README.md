@@ -12,7 +12,7 @@ A modern, mobile-friendly board game scorekeeper. Built with .NET 11 Blazor WebA
 - Automatic totals and leader/tie indicators
 - Resume active game from Home (auto-saved in background)
 - End-game winner modal with confetti celebration
-- Game history with players, scores, and winners
+- Game history with players, scores, winners, and confirmed rematches
 - Clean, high-contrast, glassy UI tuned for mobile
 
 ## 🧱 Tech Stack
@@ -86,6 +86,10 @@ Shared architecture
 
 If you ever hit an IndexedDB schema issue in dev:
 - Clear site data or delete the `myscoreboard` DB (Application tab → IndexedDB), then refresh.
+
+## 🌐 Hosting
+
+GitHub Pages staging, production approval, and data-preserving cutover instructions are in [docs/github-pages-cutover.md](docs/github-pages-cutover.md). Browser IndexedDB and localStorage are scoped to the site origin; moving hosts requires an explicit backup and import.
 
 If you ever hit an IndexedDB schema issue in dev:
 - Clear site data or delete the `myscoreboard` DB (Application tab → IndexedDB), then refresh.

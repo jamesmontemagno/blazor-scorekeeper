@@ -448,13 +448,13 @@ else
     private void GoHome()
     {
         showWinnerModal = false;
-        Nav.NavigateTo("/");
+        Nav.NavigateTo("./");
     }
 
     private async Task Pause()
     {
         await Game.SaveActiveAsync();
-        Nav.NavigateTo("/");
+        Nav.NavigateTo("./");
     }
 
     private async Task EnsureActiveAsync()
@@ -462,7 +462,7 @@ else
         var loaded = await Game.LoadActiveAsync();
         if (!loaded)
         {
-            Nav.NavigateTo("/setup");
+            Nav.NavigateTo("setup");
         }
         StateHasChanged();
     }

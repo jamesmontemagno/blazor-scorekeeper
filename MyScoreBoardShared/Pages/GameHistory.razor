@@ -194,7 +194,7 @@ else
         try
         {
             await Game.StartRematchAsync(gameToRematch);
-            Nav.NavigateTo("/play");
+            Nav.NavigateTo("play");
         }
         catch (InvalidOperationException ex)
         {

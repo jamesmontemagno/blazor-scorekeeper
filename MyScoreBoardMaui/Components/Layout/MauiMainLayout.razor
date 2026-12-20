@@ -9,12 +9,12 @@
 <div class="maui-layout">
     <header class="maui-header">
         <div class="maui-header-inner">
-            <NavLink class="maui-brand" href="/" Match="NavLinkMatch.All">
+            <NavLink class="maui-brand" href="./" Match="NavLinkMatch.All">
                 <i class="bi bi-trophy-fill trophy-icon me-2"></i>
                 <span class="brand-text">My Score Keeper</span>
             </NavLink>
             <div class="maui-header-actions">
-                <NavLink class="btn-header-settings" href="/settings" aria-label="Settings">
+                <NavLink class="btn-header-settings" href="settings" aria-label="Settings">
                     <i class="bi bi-gear-fill" aria-hidden="true"></i>
                 </NavLink>
             </div>
@@ -28,22 +28,22 @@
     </main>
 
     <nav class="maui-bottom-nav" aria-label="Main navigation">
-        <NavLink class="maui-nav-item" href="/" Match="NavLinkMatch.All">
+        <NavLink class="maui-nav-item" href="./" Match="NavLinkMatch.All">
             <i class="bi bi-house-fill"></i>
             <span>Home</span>
         </NavLink>
-        <NavLink class="maui-nav-item" href="/setup">
+        <NavLink class="maui-nav-item" href="setup">
             <i class="bi bi-plus-circle-fill"></i>
             <span>Setup</span>
         </NavLink>
         @if (_hasActiveGame)
         {
-            <NavLink class="maui-nav-item" href="/play">
+            <NavLink class="maui-nav-item" href="play">
                 <i class="bi bi-play-fill"></i>
                 <span>Play</span>
             </NavLink>
         }
-        <NavLink class="maui-nav-item" href="/history">
+        <NavLink class="maui-nav-item" href="history">
             <i class="bi bi-clock-history"></i>
             <span>History</span>
         </NavLink>

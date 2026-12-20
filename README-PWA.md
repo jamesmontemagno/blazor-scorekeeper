@@ -10,4 +10,4 @@ PWA support added:
 Follow-ups:
 - Add a 512x512 icon at `MyScoreBoard/wwwroot/icon-512.png` and include it in the manifest.
 - Test install on Chrome/Edge desktop and iOS/Android.
-- If hosting under a subpath, update `base` in `service-worker.published.js` accordingly.
+- GitHub Pages publishing configures the app base href, manifest, service-worker cache base, and SPA `404.html` from the target site path using `tools/prepare-pages.py`.

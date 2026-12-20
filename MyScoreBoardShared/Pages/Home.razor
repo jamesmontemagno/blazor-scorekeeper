@@ -119,14 +119,14 @@
         }
     }
 
-    private void NewGame() => Nav.NavigateTo("/setup");
+    private void NewGame() => Nav.NavigateTo("setup");
     
     private async Task Resume() 
     {
         var loaded = await Game.LoadActiveAsync();
         if (loaded)
         {
-            Nav.NavigateTo("/play");
+            Nav.NavigateTo("play");
         }
         else
         {
@@ -135,5 +135,5 @@
         }
     }
     
-    private void ViewHistory() => Nav.NavigateTo("/history");
+    private void ViewHistory() => Nav.NavigateTo("history");
 }

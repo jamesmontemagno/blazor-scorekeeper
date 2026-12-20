@@ -1,0 +1,123 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_production:
+        description: Deploy the staged build to production
+        type: boolean
+        required: true
+        default: false
+      staging_validated:
+        description: Confirm the matching staging build was smoke-tested
+        type: boolean
+        required: true
+        default: false
+      custom_domain:
+        description: Use a custom domain at the site root instead of the repository subpath
+        type: boolean
+        required: true
+        default: false
+      site_origin:
+        description: HTTPS origin for production (for example https://scores.example.com)
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BASE_PATH: ${{ github.event_name == 'workflow_dispatch' && inputs.custom_domain && '/' || format('/{0}/', github.event.repository.name) }}
+      SITE_ORIGIN: ${{ github.event_name == 'workflow_dispatch' && inputs.site_origin != '' && inputs.site_origin || format('https://{0}.github.io', github.repository_owner) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require staging validation for production
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && !inputs.staging_validated
+        run: |
+          echo "Validate the current commit on the staging Pages URL before requesting production approval." >&2
+          exit 1
+
+      - name: Require a production origin for custom domains
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && inputs.custom_domain && inputs.site_origin == ''
+        run: |
+          echo "Set site_origin to the verified HTTPS custom domain." >&2
+          exit 1
+
+      - name: Require production deployment from main
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && github.ref != 'refs/heads/main'
+        run: |
+          echo "Production deployments must use the latest validated main revision." >&2
+          exit 1
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Restore Blazor app
+        run: dotnet restore MyScoreBoard/MyScoreBoard.csproj
+
+      - name: Publish Blazor app
+        run: dotnet publish MyScoreBoard/MyScoreBoard.csproj --configuration Release --no-restore --output "$RUNNER_TEMP/publish"
+
+      - name: Validate custom-domain and project-site output
+        run: |
+          cp -a "$RUNNER_TEMP/publish/wwwroot" "$RUNNER_TEMP/pages-custom-domain"
+          cp -a "$RUNNER_TEMP/publish/wwwroot" "$RUNNER_TEMP/pages-project-site"
+          python tools/prepare-pages.py "$RUNNER_TEMP/pages-custom-domain" / https://example.test
+          python tools/prepare-pages.py "$RUNNER_TEMP/pages-project-site" "/${GITHUB_REPOSITORY#*/}/" "https://${GITHUB_REPOSITORY_OWNER}.github.io"
+          python tools/prepare-pages.py "$RUNNER_TEMP/publish/wwwroot" "$BASE_PATH" "$SITE_ORIGIN"
+
+      - name: Upload Pages artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_production && inputs.staging_validated
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/publish/wwwroot
+
+      - name: Upload candidate artifact for isolated staging
+        if: github.event_name != 'workflow_dispatch' || !inputs.deploy_production
+        run: python tools/prepare-pages.py "$RUNNER_TEMP/publish/wwwroot" "$BASE_PATH" "$SITE_ORIGIN" --noindex
+
+      - name: Upload build artifact
+        if: github.event_name != 'workflow_dispatch' || !inputs.deploy_production
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-candidate
+          path: ${{ runner.temp }}/publish/wwwroot
+
+  approve-production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production && inputs.staging_validated
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - run: echo "Production deployment approved."
+
+  deploy-production:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production && inputs.staging_validated && needs['approve-production'].result == 'success'
+    needs: [build, approve-production]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy production site
+        id: deployment
+        uses: actions/deploy-pages@v4
