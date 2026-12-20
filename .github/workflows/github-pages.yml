@@ -117,12 +117,23 @@ jobs:
     needs: [build, approve-production]
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Verify main has not advanced during approval or a rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "This candidate is no longer the main tip. Validate the new candidate before deploying." >&2
+            exit 1
+          fi
+
       - name: Deploy production site
         id: deployment
         uses: actions/deploy-pages@v4
