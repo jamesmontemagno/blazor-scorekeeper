@@ -28,6 +28,8 @@ public interface IGameService
 
     Task<List<GameStoreEntry>> GetHistoryAsync();
 
+    Task StartRematchAsync(GameStoreEntry game);
+
     Task DeleteGameAsync(int key);
 
     Task<bool> LoadActiveAsync();

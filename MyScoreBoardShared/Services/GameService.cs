@@ -102,6 +102,30 @@ public class GameService : IGameService
         return all.OrderByDescending(g => g.StartedUtc).ToList();
     }
 
+    public async Task StartRematchAsync(GameStoreEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        if (game.EndedUtc is null)
+        {
+            throw new InvalidOperationException("Only completed games can be rematched.");
+        }
+
+        await _db.InitAsync();
+        var active = await _db.GetFirstAsync<GameSession>("active");
+        if (active is not null && !string.IsNullOrWhiteSpace(active.GameName))
+        {
+            throw new InvalidOperationException("Finish or resume the active game before starting a rematch.");
+        }
+
+        Current = new GameSession
+        {
+            GameName = game.GameName,
+            StartedUtc = DateTime.UtcNow,
+            Players = game.Players.Select(player => new Player(Guid.NewGuid().ToString(), player.Name)).ToList()
+        };
+        await SaveActiveAsync();
+    }
+
     public async Task DeleteGameAsync(int key)
     {
         await _db.InitAsync();
