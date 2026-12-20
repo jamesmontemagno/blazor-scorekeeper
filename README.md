@@ -21,13 +21,14 @@ A modern, mobile-friendly board game scorekeeper. Built with .NET 11 Blazor WebA
 - Bootstrap 5 styling (with custom glass theme)
 - IndexedDB for durable storage (custom JS interop)
 - localStorage for quick flags and preferences
- - sqlite-net-pcl for local persistence on MAUI
- - Shared models and service interfaces in `MyScoreBoardShared` to enable code sharing between Blazor and MAUI
+- .NET MAUI 11 Blazor Hybrid with sqlite-net-pcl for local persistence
+- One .NET 11 Razor library (`MyScoreBoardShared`) for both hosts
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 - .NET 11 SDK
+- For native builds, the corresponding MAUI workload and platform SDK. The web project can be built independently without MAUI.
 
 ### Run the app
 ```pwsh
@@ -38,17 +39,33 @@ dotnet run
 # the app will serve at http://localhost:5261
 ```
 
+### Verify the builds
+From the repository root, publish the web app and, with the Android SDK and `maui-android` workload installed, build the native app:
+
+```sh
+dotnet publish MyScoreBoard/MyScoreBoard.csproj -c Release
+dotnet build MyScoreBoardMaui/MyScoreBoardMaui.csproj -f net11.0-android
+```
+
+`dotnet build MyScoreBoard.sln` builds the hosts together with one shared project. Apple targets require macOS and the Xcode version matching the .NET iOS workload. The iOS workflow pairs Xcode 27.2 with workload set `11.0.101.1`.
+
 ### Project structure
 ```
 MyScoreBoard.sln
 MyScoreBoard/
   App.razor
   Program.cs
+  Services/           # IndexedDB and localStorage JS interop
+  wwwroot/            # Web entry point, IndexedDB module and PWA assets
+MyScoreBoardMaui/
+  MauiProgram.cs
+  Services/           # SQLite and Preferences
+MyScoreBoardShared/
   Pages/
     Home.razor        # Landing page with Resume button when a game is active
     GameSetup.razor   # Create a new game and add players
     GamePlay.razor    # Round entry, totals, leader/tie markers, end game
-    GameHistory.razor # History cards showing players, scores, winners
+    GameHistory.razor # History cards and Rematch
   Layout/
     MainLayout.razor  # Top navbar (mobile friendly)
   Components/
@@ -56,13 +73,9 @@ MyScoreBoard/
   Models/
     GameModels.cs     # Player, Round, GameSession, GameStoreEntry
   Services/
-    GameService.cs        # Game state + persistence orchestration
-    IndexedDbService.cs   # Blazor <-> JS interop
-    LocalStorageService.cs# Simple localStorage helper
+    GameService.cs    # Game state and persistence orchestration
   wwwroot/
-    index.html
     css/app.css
-    js/indexedDb.js   # IndexedDB store helpers (games, active)
     js/confetti.js    # Confetti animation (canvas-based)
     lib/bootstrap/
 ```
@@ -84,15 +97,9 @@ Shared architecture
 - Service interfaces (`IGameService`, `IIndexedDbService`, `ILocalStorageService`) live in `MyScoreBoardShared/Services`.
 - The Blazor app registers JS-backed services; the MAUI app registers platform-backed implementations; both consume the shared interfaces via DI.
 
-If you ever hit an IndexedDB schema issue in dev:
-- Clear site data or delete the `myscoreboard` DB (Application tab → IndexedDB), then refresh.
-
 ## 🌐 Hosting
 
-GitHub Pages staging, production approval, and data-preserving cutover instructions are in [docs/github-pages-cutover.md](docs/github-pages-cutover.md). Browser IndexedDB and localStorage are scoped to the site origin; moving hosts requires an explicit backup and import.
-
-If you ever hit an IndexedDB schema issue in dev:
-- Clear site data or delete the `myscoreboard` DB (Application tab → IndexedDB), then refresh.
+See the [GitHub Pages cutover guide](docs/github-pages-cutover.md) for staging, approval, backup, and rollback. Changing hosting providers at the same HTTPS origin preserves browser storage. Changing the origin requires an explicit backup and import.
 
 ## 🧭 Usage Tips
 
@@ -100,15 +107,15 @@ If you ever hit an IndexedDB schema issue in dev:
 - The Next Round button enables once all players have scored this round
 - End Game to see the winner popup and confetti, then return Home
 - History cards show top players and final scores; delete any entry as needed
+- To replay a completed game, choose **History → Rematch → Start Rematch**. The game and player names carry over in order, but round 1 starts unscored. A saved zero counts as a score. The original stays in history, and an existing active game must be finished first.
 
 ## 🛠️ Troubleshooting
 
 - "Resume" button not showing:
   - Home checks `localStorage` first, then verifies IndexedDB in the background
-  - Start a game in Setup to create an active session
-- IndexedDB errors after refactor:
-  - We version and recreate the `active` object store when needed
-  - If something looks stale, clear the site data and refresh
+  - Check the browser profile and exact site origin before starting another game
+- Stale web app after an update:
+  - Choose **Update now** when prompted or close all app tabs and reopen the site. Do not clear site data: that deletes local games and preferences.
 - Hamburger not opening on mobile:
   - We include `bootstrap.bundle.min.js` and use `navbar-dark` with white icon
 
